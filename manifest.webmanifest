@@ -1,10 +1,8 @@
 {
-  "name": "Inventario Café — Control Semanal",
+  "name": "Inventario Café — Control en Vivo",
   "short_name": "Inventario Café",
-  "description": "Control semanal de inventario, conteo físico diario, alertas de stock y lista de compras para cafetería.",
+  "description": "Control semanal de inventario en tiempo real para cafetería.",
   "lang": "es",
-  "start_url": "/",
-  "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#FAF7F2",

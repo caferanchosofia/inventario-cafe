@@ -17,4 +17,4 @@ for (const dir of ['public', 'dist']) {
     }
   }
 }
-console.log('Inventario Cafe compilado exitosamente.');
+console.log('Inventario Cafe en Tiempo Real compilado exitosamente.');
