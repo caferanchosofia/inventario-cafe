@@ -1,4 +1,4 @@
-const CACHE_NAME = "inventario-cafe-v1796063788466";
+const CACHE_NAME = "inventario-cafe-v1796071999996";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
