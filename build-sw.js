@@ -7,4 +7,4 @@ for (const dir of ['public', 'dist']) {
     }
   }
 }
-console.log('Inventario Cafe Rancho Sofia v2.3 compilado exitosamente.');
+console.log('Inventario Cafe Rancho Sofia v2.4 compilado exitosamente.');
