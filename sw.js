@@ -1,4 +1,4 @@
-const CACHE_NAME = "inventario-cafe-v1796071999996";
+const CACHE_NAME = "inventario-cafe-v1796221999714";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
@@ -6,8 +6,9 @@ const PRECACHE_URLS = [
   "/apple-touch-icon.png",
   "/icon-192.png",
   "/icon-512.png",
+  "/app.css",
   "/app.js",
-  "/app.css"
+  "/logo-round.png"
 ];
 
 self.addEventListener('install', (event) => {
