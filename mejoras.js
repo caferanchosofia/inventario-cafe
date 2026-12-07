@@ -155,6 +155,49 @@
     } catch (e) { }
   }
   function motivoDe(weekId, pid, day) { var m = getMermas(); return (m[weekId] && m[weekId][pid] && m[weekId][pid][day]) || ''; }
+
+  /* ---------------- Guardián de seguridad del PIN ----------------
+     La app base (app.js) publica el estado completo por MQTT en un broker
+     PÚBLICO, e incluye el PIN de administrador en texto plano. Cualquiera
+     que conozca el nombre de la sala puede leerlo.
+
+     Estrategia: interceptar localStorage.setItem para que CUALQUIER escritura
+     del estado salga sin adminPin. Así, aunque la app base lo vuelva a poner
+     en memoria, lo que se guarda (y de donde se publica) ya no lo lleva.
+     El PIN real sigue funcionando porque la verificación local usa
+     cfg.pinHash (SHA-256) y nunca este campo.
+  ------------------------------------------------------------------ */
+  function blindarEstado() {
+    try {
+      if (window.__rsPinGuard) return true;
+      var orig = localStorage.setItem.bind(localStorage);
+      localStorage.setItem = function (k, v) {
+        try {
+          if (k === STATE_KEY && typeof v === 'string' && v.indexOf('adminPin') !== -1) {
+            var o = JSON.parse(v);
+            if (o && typeof o === 'object' && o.adminPin) {
+              o.adminPin = '';
+              v = JSON.stringify(o);
+            }
+          }
+        } catch (e) { /* si no se puede parsear, se deja igual */ }
+        return orig(k, v);
+      };
+      window.__rsPinGuard = true;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function limpiarPinDelEstado() {
+    try {
+      var st = getState();
+      if (!st || st.adminPin === '' || st.adminPin == null) return false;
+      st.adminPin = '';
+      localStorage.setItem(STATE_KEY, JSON.stringify(st));
+      return true;
+    } catch (e) { return false; }
+  }
+
   function mermasPorMotivo(weekId) {
     var m = getMermas(), st = getState(), out = {};
     if (!st) return out;
@@ -280,6 +323,130 @@
     if (!esAdmin() || !cloudUrl() || !getCfg().pinEquipo) return;
     clearTimeout(nubeTimer);
     nubeTimer = setTimeout(function () { subirCfgNube().then(function (r) { if (r === 'ok') toast('Configuración compartida'); }); }, 2500);
+  }
+
+  /* ---------------- Diagnóstico de la nube ---------------- */
+  // Prueba REAL contra Firebase/RTDB y devuelve el error verdadero.
+  function diagNube(url) {
+    var base = String(url || cloudUrl() || '').trim().replace(/\/$/, '');
+    if (!base) return Promise.resolve({ ok: false, msg: 'No hay URL configurada.' });
+    if (!/^https:\/\/[a-z0-9-]+\.(firebaseio\.com|firebasedatabase\.app)$/i.test(base)) {
+      return Promise.resolve({ ok: false, msg: 'URL inválida. Debe verse como https://algo-default-rtdb.firebaseio.com (o .firebasedatabase.app).' });
+    }
+    var t0 = Date.now();
+    return fetch(base + '/.json?shallow=true', { cache: 'no-store' })
+      .then(function (r) {
+        var ms = Date.now() - t0;
+        if (r.ok) return { ok: true, msg: 'Conectado en ' + ms + ' ms. Las reglas permiten leer.', ms: ms };
+        if (r.status === 401) return { ok: false, msg: 'HTTP 401 · Las reglas de la base están cerradas. En Firebase Console → Realtime Database → Reglas, pon: {"rules":{".read":true,".write":true}} (o restringe por usuario).' };
+        if (r.status === 403) return { ok: false, msg: 'HTTP 403 · Permiso denegado. Revisa las reglas de Realtime Database.' };
+        if (r.status === 404) return { ok: false, msg: 'HTTP 404 · La base no existe en esa URL. Copia la URL exacta desde Firebase Console → Realtime Database.' };
+        if (r.status === 402) return { ok: false, msg: 'HTTP 402 · La base está deshabilitada o suspendida por falta de pago (plan Blaze).' };
+        return { ok: false, msg: 'HTTP ' + r.status + ' · La base respondió, pero rechazó la lectura.' };
+      })
+      .catch(function (e) {
+        return { ok: false, msg: 'No se pudo contactar la base. Revisa que la URL sea correcta y que haya internet. (' + (e && e.message ? e.message : 'error de red') + ')' };
+      });
+  }
+
+  function pintarDiag(res) {
+    var box = document.getElementById('rs-fb-diag');
+    if (!box) return;
+    box.className = 'rs-diag ' + (res.ok ? 'rs-diag-ok' : 'rs-diag-mal');
+    box.textContent = (res.ok ? '✅ ' : '❌ ') + res.msg;
+  }
+
+  /* ---------------- Sala en vivo (MQTT) ---------------- */
+  var SALA_KEY = 'inventario_cafe_sala_v1';
+  var SALA_DEF = 'rancho-sofia-cafe-inv';
+  var BROKER = 'wss://broker.emqx.io:8084/mqtt';
+  var TOPIC_ROOT = 'invcafe_v3/';
+
+  function salaActual() {
+    try { return (localStorage.getItem(SALA_KEY) || '').replace(/^"|"$/g, '') || SALA_DEF; } catch (e) { return SALA_DEF; }
+  }
+
+  function pintarSala(txt, ok) {
+    var box = document.getElementById('rs-sala-diag');
+    if (!box) return;
+    box.className = 'rs-diag ' + (ok === true ? 'rs-diag-ok' : ok === false ? 'rs-diag-mal' : '');
+    box.textContent = txt;
+  }
+
+  /* Publica la foto del inventario directamente por WebSocket nativo (MQTT 3.1.1).
+     No depende de ninguna librería: works aunque app.js la tenga empaquetada.
+     Nunca incluye el PIN de administrador. */
+  function mqttPublicar(topico, mensaje) {
+    return new Promise(function (resolve) {
+      var ws, terminado = false;
+      var fin = function (r) {
+        if (terminado) return; terminado = true;
+        try { ws && ws.close(); } catch (e) {}
+        resolve(r);
+      };
+      try {
+        ws = new WebSocket(BROKER, ['mqtt']);
+        ws.binaryType = 'arraybuffer';
+      } catch (e) { resolve('sin-websocket'); return; }
+
+      var temporizador = setTimeout(function () { fin('timeout'); }, 15000);
+      var cerrarLimpio = function (r) { clearTimeout(temporizador); fin(r); };
+
+      // Codificadores MQTT 3.1.1 mínimos
+      var str = function (s) {
+        var bytes = new TextEncoder().encode(s);
+        return [bytes.length >> 8, bytes.length & 0xFF].concat(Array.from(bytes));
+      };
+      var resto = function (n) {
+        var out = [];
+        do { var d = n % 128; n = Math.floor(n / 128); out.push(n > 0 ? d | 0x80 : d); } while (n > 0);
+        return out;
+      };
+
+      ws.onopen = function () {
+        // CONNECT: protocolo MQTT, nivel 4, clean session, keepalive 30s
+        var cid = 'rs-' + Math.random().toString(16).slice(2, 10);
+        var variable = str('MQTT').concat([4, 0x02, 0x00, 0x1E]);
+        var carga = variable.concat(str(cid));
+        ws.send(new Uint8Array([0x10].concat(resto(carga.length), carga)).buffer);
+      };
+
+      ws.onmessage = function (ev) {
+        var buf = new Uint8Array(ev.data);
+        var tipo = buf[0] >> 4;
+        if (tipo === 2) {
+          // CONNACK
+          if (buf.length >= 4 && buf[3] !== 0) { cerrarLimpio('rechazado-' + buf[3]); return; }
+          // PUBLISH QoS0 + RETAIN (0x31). QoS0 no lleva packet id ni espera PUBACK.
+          var cuerpo = str(topico).concat(Array.from(new TextEncoder().encode(mensaje)));
+          var paquete = [0x31].concat(resto(cuerpo.length), cuerpo);
+          ws.send(new Uint8Array(paquete).buffer);
+          // Confirmar que el socket siga vivo un instante antes de cerrar.
+          setTimeout(function () { cerrarLimpio('ok'); }, 900);
+        }
+      };
+
+      ws.onerror = function () { cerrarLimpio('error-red'); };
+      ws.onclose = function () { if (!terminado) cerrarLimpio('cerrado'); };
+    });
+  }
+
+  function publicarFoto() {
+    var st = getState();
+    if (!st) return Promise.resolve('sin-datos');
+    var topico = TOPIC_ROOT + salaActual() + '/snapshot';
+    var payload = {
+      v: 3,
+      rev: Date.now(),
+      activeWeekId: st.activeWeekId || null,
+      adminPin: '',
+      products: st.products || [],
+      weeks: st.weeks || [],
+      categories: st.categories || [],
+      updatedAt: Date.now(),
+      from: 'mejoras'
+    };
+    return mqttPublicar(topico, JSON.stringify(payload));
   }
 
   /* ---------------- PIN de administrador ---------------- */
@@ -1133,22 +1300,58 @@
       (cfg.pinHash ? '<button class="rs-btn rs-btn-ghost rs-btn-sm" data-a="pin-lock">Bloquear ahora</button><button class="rs-btn rs-btn-danger rs-btn-sm" data-a="pin-remove">Quitar PIN</button>' : '') +
       '</div><div class="rs-muted" style="margin-top:8px">El PIN se guarda cifrado (SHA-256) solo en este teléfono y no se sincroniza.</div></div>';
 
-    // Nube cifrada
+    // Nube: diagnóstico y conexión
     var url = cloudUrl();
-    html += '<div class="rs-section"><div class="rs-section-title">☁️ Compartir con el equipo (cifrado)</div>';
+    html += '<div class="rs-section"><div class="rs-section-title">☁️ Sincronización entre teléfonos</div>';
     if (!url) {
-      html += '<div class="rs-muted">No hay URL de servidor configurada. La sala de la app usa brokers públicos: <b>cualquiera con el enlace puede leer el inventario</b>. Para usar Firebase, abre <b>En Vivo</b> en la app y pega la URL. Sin nube, cada teléfono guarda su propia configuración.</div>';
+      html += '<div class="rs-alerta rs-alerta-mal" style="margin-bottom:10px">' +
+        '<b>⚠️ Sin servidor configurado</b><br>' +
+        'Cada teléfono guarda sus propios datos. <b>Nada se comparte entre dispositivos.</b><br>' +
+        'Mientras no configures Firebase, la app usa brokers públicos donde <b>cualquiera puede leer el inventario</b>.' +
+        '</div>';
     } else {
-      html += '<div class="rs-muted" style="margin-bottom:6px">Servidor: <code style="font-size:10.5px">' + esc(url.replace('https://', '')) + '</code></div>' +
+      html += '<div class="rs-alerta rs-alerta-ok" style="margin-bottom:10px">' +
+        '<b>✅ Servidor configurado</b><br>' +
+        '<code style="font-size:11px">' + esc(url.replace('https://', '')) + '</code>' +
+        '</div>' +
         '<div class="rs-muted" style="margin-bottom:8px">Se comparten <b>costos, precios, proveedores, permisos y motivos</b>, <b>cifrados con el PIN del equipo</b>. El PIN de administrador nunca sale del teléfono.</div>' +
         '<div class="rs-field"><label>PIN del equipo (para cifrar)</label><input class="rs-input rs-input-sm" id="rs-pin-equipo" type="password" inputmode="numeric" maxlength="8" placeholder="' + (cfg.pinEquipo ? '•••• (ya configurado)' : 'Ej. 2026') + '"></div>' +
         '<div class="rs-btn-row"><button class="rs-btn rs-btn-primary rs-btn-sm" data-a="nube-push">Guardar y subir</button>' +
         '<button class="rs-btn rs-btn-ghost rs-btn-sm" data-a="nube-pull">Traer del servidor</button></div>' +
         '<div class="rs-muted" style="margin-top:6px">Comparte ese PIN con el equipo: sin él, los demás no pueden leer la configuración.</div>';
     }
+
+    // Conectar Firebase (siempre visible)
+    html += '<div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--rs-line)">' +
+      '<div class="rs-muted" style="margin-bottom:6px"><b>Conectar Firebase Realtime Database</b><br>' +
+      'Pega la URL de tu base. Debe terminar en <code>firebaseio.com</code> o <code>firebasedatabase.app</code>.</div>' +
+      '<div class="rs-field"><input class="rs-input rs-input-sm" id="rs-fb-url" type="url" spellcheck="false" ' +
+      'placeholder="https://tu-proyecto-default-rtdb.firebaseio.com" value="' + esc(url || '') + '"></div>' +
+      '<div class="rs-btn-row">' +
+      '<button class="rs-btn rs-btn-primary rs-btn-sm" data-a="fb-connect">Conectar</button>' +
+      '<button class="rs-btn rs-btn-ghost rs-btn-sm" data-a="fb-test">Probar conexión</button>' +
+      (url ? '<button class="rs-btn rs-btn-danger rs-btn-sm" data-a="fb-disconnect">Desconectar</button>' : '') +
+      '</div>' +
+      '<div id="rs-fb-diag" class="rs-diag"></div>' +
+      '</div>';
+
     html += '</div>';
 
-    // Permisos del empleado
+    // Sala en vivo (MQTT) — esto es lo que realmente sincroniza hoy
+    html += '<div class="rs-section"><div class="rs-section-title">📡 Sala en Vivo (lo que sincroniza hoy)</div>' +
+      '<div class="rs-alerta rs-alerta-aviso" style="margin-bottom:10px">' +
+      '<b>⚠️ Así funciona hoy la sincronización</b><br>' +
+      'La app usa un <b>broker público</b> donde cualquiera puede leer. El último teléfono que abre la app ' +
+      '<b>sobrescribe</b> lo que había. Si dos personas cuentan a la vez, <b>se pierden datos</b>.' +
+      '</div>' +
+      '<div class="rs-muted" style="margin-bottom:8px">Sala actual: <code>' + esc(salaActual()) + '</code></div>' +
+      '<div class="rs-btn-row">' +
+      '<button class="rs-btn rs-btn-primary rs-btn-sm" data-a="sala-subir">Publicar foto del inventario</button>' +
+      '<button class="rs-btn rs-btn-ghost rs-btn-sm" data-a="sala-estado">Ver estado</button>' +
+      '</div>' +
+      '<div id="rs-sala-diag" class="rs-diag"></div>' +
+      '</div>';
+
     var perms = permisos();
     var permDefs = [
       { id: 'compras', label: 'Compras / pedido sugerido', sub: 'El empleado puede ver y enviar el pedido (sin costos).' },
@@ -1205,6 +1408,74 @@
         toast(ch === true ? 'Configuración actualizada desde el servidor' : ch === 'sin-pin' ? 'Configura el PIN del equipo primero' : 'Sin cambios nuevos');
         renderPanel();
       });
+    });
+
+    // --- Conectar / probar / desconectar Firebase ---
+    var bFbConnect = panelBody.querySelector('[data-a="fb-connect"]');
+    if (bFbConnect) bFbConnect.addEventListener('click', function () {
+      var inp = document.getElementById('rs-fb-url');
+      var raw = (inp && inp.value || '').trim();
+      if (!raw) { toast('Escribe la URL de tu Firebase'); return; }
+      var norm = raw.replace(/\/$/, '');
+      if (!/^https:\/\/[a-z0-9-]+\.(firebaseio\.com|firebasedatabase\.app)$/i.test(norm)) {
+        pintarDiag({ ok: false, msg: 'URL inválida. Debe verse como https://algo-default-rtdb.firebaseio.com' });
+        return;
+      }
+      pintarDiag({ ok: false, msg: 'Probando…' });
+      var box = document.getElementById('rs-fb-diag');
+      if (box) { box.className = 'rs-diag'; box.textContent = '⏳ Probando conexión…'; }
+      diagNube(norm).then(function (res) {
+        if (res.ok) {
+          try { localStorage.setItem(CLOUD_URL_KEY, norm); } catch (e) {}
+          pintarDiag(res);
+          toast('Firebase conectado');
+          setTimeout(renderPanel, 900);
+        } else {
+          pintarDiag(res);
+          toast('No se pudo conectar');
+        }
+      });
+    });
+
+    var bFbTest = panelBody.querySelector('[data-a="fb-test"]');
+    if (bFbTest) bFbTest.addEventListener('click', function () {
+      var inp = document.getElementById('rs-fb-url');
+      var val = (inp && inp.value || '').trim() || cloudUrl();
+      var box = document.getElementById('rs-fb-diag');
+      if (box) { box.className = 'rs-diag'; box.textContent = '⏳ Probando conexión…'; }
+      diagNube(val).then(pintarDiag);
+    });
+
+    var bFbDisc = panelBody.querySelector('[data-a="fb-disconnect"]');
+    if (bFbDisc) bFbDisc.addEventListener('click', function () {
+      try { localStorage.removeItem(CLOUD_URL_KEY); } catch (e) {}
+      toast('Firebase desconectado en este teléfono');
+      renderPanel();
+    });
+
+    // --- Sala en vivo: publicar foto / ver estado ---
+    var bSalaSubir = panelBody.querySelector('[data-a="sala-subir"]');
+    if (bSalaSubir) bSalaSubir.addEventListener('click', function () {
+      pintarSala('⏳ Publicando…');
+      publicarFoto().then(function (r) {
+        if (r === 'ok') { pintarSala('✅ Publicado. Los demás teléfonos ya pueden traerlo al abrir la app.', true); toast('Foto publicada'); }
+        else if (r === 'sin-libreria') pintarSala('❌ No se encontró la librería MQTT. Abre la app de nuevo e inténtalo.', false);
+        else if (r === 'sin-datos') pintarSala('❌ Este teléfono todavía no tiene inventario cargado.', false);
+        else pintarSala('❌ No se pudo publicar (' + r + '). Revisa el internet.', false);
+      });
+    });
+
+    var bSalaEstado = panelBody.querySelector('[data-a="sala-estado"]');
+    if (bSalaEstado) bSalaEstado.addEventListener('click', function () {
+      var st = getState();
+      if (!st) { pintarSala('❌ Sin inventario local.', false); return; }
+      var w = (st.weeks || [])[0];
+      var regs = w && w.records ? Object.keys(w.records).length : 0;
+      pintarSala('📦 Productos: ' + (st.products || []).length +
+        ' · Semanas: ' + (st.weeks || []).length +
+        ' · Con conteos: ' + regs +
+        '\nSala: ' + salaActual() +
+        '\nPIN en el estado: ' + (st.adminPin ? '⚠️ PRESENTE' : '✅ limpio'), st.adminPin ? false : true);
     });
 
     permDefs.forEach(function (d) {
@@ -1297,6 +1568,9 @@
       aplicarCiego();
       actualizarBadge();
       configurarActualizaciones();
+      blindarEstado();
+      limpiarPinDelEstado();
+      setInterval(limpiarPinDelEstado, 30 * 1000);
       bajarCfgNube().then(function (ch) { if (ch) { toast('Configuración sincronizada'); if (panelAbierto()) renderPanel(); } });
       setInterval(function () { if (!esAdmin()) bajarCfgNube(); }, 5 * 60 * 1000);
       setTimeout(recordarRespaldo, 9000);

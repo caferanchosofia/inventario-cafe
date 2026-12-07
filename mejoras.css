@@ -263,3 +263,55 @@ html.rs-blind .rs-blind-hide{display:none !important}
 @media print{
   .rs-fab,.rs-banner,.rs-toast,.rs-overlay,.rs-gate,.rs-gate-card{display:none !important}
 }
+
+/* ---------- Diagnóstico de sincronización (Ajustes) ---------- */
+.rs-alerta {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+.rs-alerta-mal {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #991B1B;
+}
+.rs-alerta-ok {
+  background: #ECFDF5;
+  border-color: #A7F3D0;
+  color: #065F46;
+}
+.rs-diag {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  border: 1px dashed #D6D3D1;
+  background: #FAFAF9;
+  color: #57534E;
+  word-break: break-word;
+}
+.rs-diag:empty { display: none; }
+.rs-diag-ok {
+  background: #ECFDF5;
+  border-color: #6EE7B7;
+  border-style: solid;
+  color: #065F46;
+  font-weight: 600;
+}
+.rs-diag-mal {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+  border-style: solid;
+  color: #991B1B;
+  font-weight: 600;
+}
+
+/* Aviso ámbar (advertencias) */
+.rs-alerta-aviso {
+  background: #FFFBEB;
+  border-color: #FCD34D;
+  color: #92400E;
+}
