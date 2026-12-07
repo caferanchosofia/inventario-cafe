@@ -99,6 +99,75 @@ La carpeta ya incluye **`vercel.json`** con lo necesario para que la PWA funcion
 
 > En Vercel la app queda en la raíz del dominio (no en subcarpeta), y todas las rutas del proyecto son **relativas**, así que funciona igual si luego la mueves a GitHub Pages o Firebase Hosting.
 
+---
+
+## 👥 Permisos por rol (admin / empleado)
+
+El **administrador ve todo**. Para el **empleado** puedes elegir qué ve, desde **Mejoras → Ajustes → Permisos del empleado**:
+
+| Función | Admin | Empleado (por defecto) |
+|---|---|---|
+| Contar productos (pantalla principal) | ✔ | ✔ |
+| Compras / pedido sugerido | ✔ | ✔ (sin costos) |
+| Mermas con motivo | ✔ | ✔ |
+| Cierre del día | ✔ | ✕ |
+| Costos en Lempiras | ✔ | ✕ |
+| Respaldos | ✔ | ✕ |
+| Ajustes (PIN, permisos) | ✔ | ✕ |
+
+**Cómo funciona el cambio de rol:**
+- El empleado puede subir a admin **solo con el PIN** (botón “🔐 Admin” en el panel o “Pasar a Admin” arriba).
+- Si alguien intenta forzar el rol de admin sin PIN, la app lo revierte automáticamente y pide el PIN.
+- “Bloquear ahora” (Ajustes) cierra la sesión de admin y vuelve a modo empleado.
+- Si el empleado abre una sección no permitida (incluso forzando la URL o el botón), ve la pantalla “Solo administrador”.
+
+> Los permisos se guardan en cada teléfono (como los costos). Si quieres que se apliquen igual en todos los equipos, hay que moverlos a la sincronización de Firebase (tarea de backend).
+
+---
+
+## 🔒 Aviso de seguridad importante (leer)
+
+La sala de sincronización de la app usa **brokers MQTT públicos** (`broker.emqx.io`, `broker.hivemq.com`) sin autenticación.
+Comprobado: **cualquier persona con el enlace puede leer y escribir el inventario** de la sala `rancho-sofia-cafe-inv`.
+
+**Qué hacer (recomendado):**
+1. Usar **Firebase** (botón **En Vivo** → pegar la URL de tu Realtime Database).
+2. En Firebase, pon reglas de escritura autenticada y desactiva lectura pública.
+3. Cambia el código de sala por uno propio (opción *Cambiar Sala* en En Vivo).
+
+Mientras tanto, las funciones nuevas **no exponen más datos**: la configuración compartida (costos, permisos, motivos) se **cifra con AES-GCM** con el **PIN del equipo** y no viaja en claro.
+
+## ☁️ Configuración compartida cifrada (v2.0)
+
+En **Mejoras → Ajustes → Compartir con el equipo**:
+- Define un **PIN del equipo** (4–8 dígitos).
+- Al guardar, costos, precios, proveedores, permisos y motivos de merma se suben **cifrados** a Firebase.
+- Los demás teléfonos ponen el mismo PIN y reciben la configuración.
+- El **PIN de administrador nunca se comparte**; el PIN del equipo solo cifra la copia en la nube.
+
+## 📈 Análisis y proyección
+
+Nueva pestaña **Análisis**:
+- Top 10 productos con más salida (promedio semanal y costo).
+- Productos que se agotan en menos de 2 días (cobertura = stock ÷ consumo diario).
+- **Proyección de compra**: cantidad a comprar por producto para cubrir el promedio semanal.
+- Exporta a Excel o copia el pedido.
+
+## 👥 Permisos (actualizado)
+
+| Función | Admin | Empleado |
+|---|---|---|
+| Conteo en pantalla principal | ✔ | ✔ |
+| Compras / pedido | ✔ | ✔ (configurable) |
+| Mermas con motivo | ✔ | ✔ (configurable) |
+| Cierre del día | ✔ | ✕ (configurable) |
+| Costos en Lempiras | ✔ | ✕ |
+| Análisis y proyección | ✔ | ✕ (configurable) |
+| Respaldos | ✔ | ✕ |
+| Ajustes / PIN | ✔ | ✕ |
+
+El empleado solo entra a admin con el **PIN**; si fuerza el rol, la app lo revierte y lo pide.
+
 ## ⚠️ Notas importantes
 
 - **Datos y PIN**: el PIN cifrado y los costos/mermas viven en cada teléfono (no en la nube). Al cambiar de teléfono usa **Respaldos → Restaurar**.
