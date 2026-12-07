@@ -1,0 +1,265 @@
+/* ============================================================
+   Mejoras Rancho Sofía — capa de interfaz (v1.0)
+   Estilos aislados con prefijo rs- para no chocar con la app.
+   ============================================================ */
+
+:root{
+  --rs-brand:#26150E;
+  --rs-amber:#F59E0B;
+  --rs-amber-2:#FBBF24;
+  --rs-ink:#1C1917;
+  --rs-stone-50:#FAFAF9;
+  --rs-stone-100:#F5F5F4;
+  --rs-stone-200:#E7E5E4;
+  --rs-stone-300:#D6D3D1;
+  --rs-stone-500:#78716C;
+  --rs-stone-700:#44403C;
+  --rs-green:#059669;
+  --rs-red:#DC2626;
+  --rs-radius:16px;
+}
+
+/* ---------- Botón flotante ---------- */
+.rs-fab{
+  position:fixed; left:14px; bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  z-index:2147482000;
+  display:inline-flex; align-items:center; gap:8px;
+  padding:11px 15px; border-radius:999px; border:1px solid rgba(251,191,36,.55);
+  background:linear-gradient(160deg,#3b2416,#241209 58%,#160b05);
+  color:#FDE68A; font:700 13px/1 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  letter-spacing:.02em; cursor:pointer;
+  box-shadow:0 10px 26px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.09);
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .15s ease, box-shadow .15s ease;
+}
+.rs-fab:active{transform:scale(.96)}
+.rs-fab .rs-fab-spark{font-size:15px;filter:drop-shadow(0 0 6px rgba(251,191,36,.55))}
+.rs-fab .rs-fab-badge{
+  min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#F59E0B;color:#29180b;
+  display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:900;
+}
+@media (pointer:coarse){ .rs-fab{ min-height:44px; } }
+
+/* ---------- Fondo y panel ---------- */
+.rs-overlay{
+  position:fixed; inset:0; z-index:2147482300; background:rgba(12,10,9,.62);
+  -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px);
+  display:flex; justify-content:flex-end; align-items:stretch;
+  opacity:0; pointer-events:none; transition:opacity .18s ease;
+}
+.rs-overlay.rs-open{opacity:1;pointer-events:auto}
+.rs-panel{
+  width:min(520px,100%); height:100%; display:flex; flex-direction:column;
+  background:#FBFAF8; color:var(--rs-ink);
+  box-shadow:-18px 0 50px rgba(0,0,0,.35);
+  transform:translateX(24px); transition:transform .2s ease;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+.rs-overlay.rs-open .rs-panel{transform:translateX(0)}
+@media (max-width:640px){
+  .rs-overlay{align-items:flex-end}
+  .rs-panel{width:100%;height:min(92dvh,100%);border-radius:20px 20px 0 0;transform:translateY(30px)}
+  .rs-overlay.rs-open .rs-panel{transform:translateY(0)}
+}
+
+/* ---------- Encabezado ---------- */
+.rs-head{
+  background:linear-gradient(150deg,#2b1710,#241209 60%,#180c06);
+  color:#FDE68A; padding:14px 16px 0; border-bottom:1px solid rgba(251,191,36,.25);
+  flex:0 0 auto;
+}
+.rs-head-top{display:flex;align-items:center;gap:10px}
+.rs-head-logo{width:34px;height:34px;border-radius:999px;object-fit:cover;border:1px solid rgba(251,191,36,.5)}
+.rs-head-title{font-size:15px;font-weight:800;letter-spacing:.01em;line-height:1.1}
+.rs-head-sub{font-size:10.5px;color:#d8b98a;font-weight:600;margin-top:2px}
+.rs-close{
+  margin-left:auto;width:38px;height:38px;border-radius:12px;border:1px solid rgba(251,191,36,.35);
+  background:rgba(255,255,255,.06);color:#FDE68A;font-size:16px;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.rs-close:active{transform:scale(.95)}
+
+/* ---------- Pestañas ---------- */
+.rs-tabs{
+  display:flex;gap:6px;overflow-x:auto;padding:10px 14px 12px;
+  scrollbar-width:none; -webkit-overflow-scrolling:touch;
+}
+.rs-tabs::-webkit-scrollbar{display:none}
+.rs-tab{
+  flex:0 0 auto; padding:8px 12px; border-radius:999px; cursor:pointer;
+  border:1px solid rgba(251,191,36,.28); background:rgba(255,255,255,.05); color:#E7D3B0;
+  font-size:12px; font-weight:700; white-space:nowrap;
+}
+.rs-tab.rs-active{background:var(--rs-amber);border-color:var(--rs-amber);color:#27170a}
+@media (pointer:coarse){ .rs-tab{ min-height:40px; } }
+
+/* ---------- Cuerpo ---------- */
+.rs-body{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 14px calc(24px + env(safe-area-inset-bottom,0px))}
+.rs-section{background:#fff;border:1px solid var(--rs-stone-200);border-radius:14px;padding:12px;margin-bottom:12px;box-shadow:0 1px 2px rgba(28,25,23,.04)}
+.rs-section-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--rs-stone-700);margin-bottom:8px}
+.rs-muted{color:var(--rs-stone-500);font-size:12px;line-height:1.45}
+.rs-hint{background:#FFF8E6;border:1px solid #FCD98A;border-radius:12px;padding:10px 12px;font-size:12px;color:#7A4B06;line-height:1.5;margin-bottom:12px}
+
+/* KPI grid */
+.rs-kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.rs-kpi{background:#fff;border:1px solid var(--rs-stone-200);border-radius:14px;padding:11px 12px}
+.rs-kpi .rs-k-label{font-size:10.5px;font-weight:800;letter-spacing:.05em;color:var(--rs-stone-500);text-transform:uppercase}
+.rs-kpi .rs-k-value{font-size:19px;font-weight:900;margin-top:3px;color:var(--rs-ink);line-height:1.1}
+.rs-kpi .rs-k-sub{font-size:11px;color:var(--rs-stone-500);margin-top:2px}
+.rs-kpi.rs-kpi-good .rs-k-value{color:var(--rs-green)}
+.rs-kpi.rs-kpi-bad .rs-k-value{color:var(--rs-red)}
+
+/* Botones */
+.rs-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:11px 14px;border-radius:12px;border:1px solid transparent;cursor:pointer;
+  font-size:13px;font-weight:800;transition:transform .1s ease;
+  -webkit-tap-highlight-color:transparent; min-height:44px;
+}
+.rs-btn:active{transform:scale(.975)}
+.rs-btn-primary{background:var(--rs-amber);color:#27170a;box-shadow:0 2px 0 rgba(0,0,0,.12)}
+.rs-btn-dark{background:#292524;color:#FAFAF9}
+.rs-btn-green{background:var(--rs-green);color:#fff}
+.rs-btn-ghost{background:#fff;border-color:var(--rs-stone-300);color:var(--rs-stone-700)}
+.rs-btn-danger{background:#FEF2F2;border-color:#FECACA;color:#B91C1C}
+.rs-btn-sm{padding:7px 10px;min-height:34px;font-size:12px;border-radius:10px}
+.rs-btn-row{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Inputs */
+.rs-input, .rs-select{
+  width:100%;padding:10px 11px;border:1px solid var(--rs-stone-300);border-radius:11px;
+  background:#fff;color:var(--rs-ink);font-size:14px;min-height:42px;
+}
+.rs-input:focus,.rs-select:focus{outline:2px solid rgba(245,158,11,.4);border-color:var(--rs-amber)}
+.rs-input-sm{padding:7px 8px;min-height:36px;font-size:13px;border-radius:9px}
+.rs-field{margin-bottom:10px}
+.rs-field label{display:block;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--rs-stone-500);margin-bottom:4px}
+
+/* Tabla */
+.rs-tablewrap{overflow:auto;border:1px solid var(--rs-stone-200);border-radius:12px;background:#fff}
+.rs-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.rs-table th{
+  position:sticky;top:0;background:#F7F5F2;color:var(--rs-stone-500);text-align:left;
+  font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:900;
+  padding:8px 8px;border-bottom:1px solid var(--rs-stone-200);z-index:1;
+}
+.rs-table td{padding:7px 8px;border-bottom:1px solid #F1EFEC;vertical-align:middle}
+.rs-table tr:last-child td{border-bottom:none}
+.rs-table .rs-num{text-align:right;font-variant-numeric:tabular-nums}
+.rs-money{font-variant-numeric:tabular-nums;font-weight:700}
+.rs-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800}
+.rs-pill-low{background:#FFF4E5;color:#B45309}
+.rs-pill-out{background:#FEE2E2;color:#B91C1C}
+.rs-pill-ok{background:#DCFCE7;color:#15803D}
+
+/* Lista de mermas */
+.rs-merma-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px dashed var(--rs-stone-200)}
+.rs-merma-row:last-child{border-bottom:none}
+.rs-merma-row .rs-mname{flex:1;min-width:0;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-merma-row .rs-mqty{font-size:12px;color:var(--rs-stone-500);min-width:52px;text-align:right}
+
+/* Cierre */
+.rs-cierre-text{
+  width:100%;min-height:260px;border:1px dashed #C9B18B;border-radius:12px;background:#FFFDF7;
+  padding:12px;font:500 12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#3B2E1E;
+  white-space:pre-wrap;
+}
+
+/* Toggle */
+.rs-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px dashed var(--rs-stone-200)}
+.rs-toggle:last-of-type{border-bottom:none}
+.rs-toggle .rs-t-label{font-size:13px;font-weight:700}
+.rs-toggle .rs-t-sub{font-size:11.5px;color:var(--rs-stone-500);margin-top:2px;line-height:1.4}
+.rs-switch{position:relative;width:46px;height:27px;flex:0 0 auto}
+.rs-switch input{opacity:0;width:0;height:0}
+.rs-switch .rs-slider{
+  position:absolute;inset:0;border-radius:999px;background:#D6D3D1;transition:.15s;cursor:pointer;
+}
+.rs-switch .rs-slider:before{
+  content:"";position:absolute;width:21px;height:21px;left:3px;top:3px;border-radius:999px;background:#fff;
+  transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,.25);
+}
+.rs-switch input:checked + .rs-slider{background:var(--rs-green)}
+.rs-switch input:checked + .rs-slider:before{transform:translateX(19px)}
+
+/* Banner de actualización / aviso */
+.rs-banner{
+  position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);
+  z-index:2147482500; display:none; align-items:center;gap:10px;
+  background:#0F172A;color:#E2E8F0;border:1px solid #334155;border-radius:14px;
+  padding:10px 12px;box-shadow:0 12px 30px rgba(0,0,0,.4);
+  width:max-content;max-width:min(94vw,460px);
+  font:700 12.5px/1.35 ui-sans-serif,system-ui,-apple-system,sans-serif;
+}
+.rs-banner > span{flex:0 1 auto;min-width:0;white-space:normal}
+.rs-banner .rs-banner-btn{flex:0 0 auto}
+.rs-banner.rs-show{display:flex}
+.rs-banner .rs-banner-btn{
+  background:#F59E0B;color:#241300;border:none;border-radius:9px;padding:7px 10px;font-weight:900;font-size:12px;cursor:pointer;white-space:nowrap;
+}
+
+/* Toast */
+.rs-toast{
+  position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(8px);
+  z-index:2147482600;background:#1C1917;color:#FAFAF9;border:1px solid #44403C;border-radius:12px;
+  padding:10px 14px;font:700 12.5px/1.3 ui-sans-serif,system-ui,-apple-system,sans-serif;
+  box-shadow:0 14px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:.18s ease;max-width:90vw;text-align:center;
+}
+.rs-toast.rs-show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---------- Mejoras de la app base (solo CSS) ---------- */
+
+/* Barra de pestañas: indicar que se puede deslizar + agrandar toque */
+.no-scrollbar{scrollbar-width:thin;scrollbar-color:#a8a29e transparent}
+.no-scrollbar::-webkit-scrollbar{height:5px}
+.no-scrollbar::-webkit-scrollbar-thumb{background:#d6d3d1;border-radius:999px}
+header .no-scrollbar{scroll-snap-type:x proximity}
+header .no-scrollbar > *{scroll-snap-align:start}
+
+/* Botones de solo icono en encabezado: área táctil cómoda */
+@media (pointer:coarse){
+  header button{min-height:40px}
+}
+
+/* Modo conteo a ciegas */
+html.rs-blind .rs-blind-hide{display:none !important}
+
+/* Imprimir cierre (PDF) */
+@media print{
+  body *{visibility:hidden !important}
+  .rs-print-area, .rs-print-area *{visibility:visible !important}
+  .rs-print-area{position:absolute;left:0;top:0;width:100%;padding:24px;background:#fff}
+  .rs-noprint{display:none !important}
+}
+
+/* Texto más legible en iOS */
+.rs-mono{font-variant-numeric:tabular-nums}
+
+/* ---------- Pantalla de bloqueo (PIN) ---------- */
+.rs-gate{
+  position:fixed;inset:0;z-index:2147482800;
+  background:radial-gradient(120% 100% at 50% 0%,#3a2113 0%,#241209 45%,#120804 100%);
+  display:flex;align-items:center;justify-content:center;padding:22px;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+.rs-gate-card{
+  width:min(360px,100%);background:#fffdf9;border:1px solid #ecd9b8;border-radius:20px;
+  padding:26px 22px 18px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);
+}
+.rs-gate-logo{width:74px;height:74px;border-radius:999px;object-fit:cover;border:2px solid #e7cf9f;box-shadow:0 6px 18px rgba(80,45,10,.25)}
+.rs-gate-title{font-size:19px;font-weight:900;color:#2b1a0e;margin-top:10px;letter-spacing:.01em}
+.rs-gate-sub{font-size:12px;color:#8a6b45;font-weight:700;margin-top:2px}
+.rs-gate-form{display:flex;gap:8px;margin-top:16px}
+.rs-gate-input{flex:1;text-align:center;letter-spacing:.35em;font-weight:800;font-size:16px}
+.rs-gate-msg{min-height:18px;font-size:12px;font-weight:700;margin-top:8px;color:#b91c1c}
+.rs-gate-staff{
+  display:block;width:100%;margin-top:14px;padding:11px;border-radius:12px;cursor:pointer;
+  background:#f5f0e6;border:1px solid #e3d5b8;color:#5b4423;font-weight:800;font-size:13px;
+}
+.rs-gate-staff:active{transform:scale(.985)}
+.rs-gate-foot{font-size:10.5px;color:#9c8560;margin-top:12px;line-height:1.45}
+
+/* Ocultar la capa de mejoras al imprimir (el PDF sale limpio) */
+@media print{
+  .rs-fab,.rs-banner,.rs-toast,.rs-overlay,.rs-gate,.rs-gate-card{display:none !important}
+}

@@ -1,0 +1,103 @@
+# ☕ Inventario Café — Rancho Sofía (v2.5 · con mejoras)
+
+App de inventario de la cafetería: conteo diario, ventas calculadas, mermas con motivo, alertas de stock, lista de compras, Excel, PDF y sincronización en vivo entre varios teléfonos.
+
+> Este proyecto es **solo del Café**. El inventario de Cocina (El Torazo) va aparte.
+
+---
+
+## 🆕 Qué se agregó en esta versión (capa de mejoras v1.0)
+
+Todo se integra **sin modificar el código compilado de la app**. El botón flotante **“✦ Mejoras”** (abajo a la izquierda) abre el panel nuevo.
+
+### 1. 🔐 PIN de administrador que sí protege
+- Pantalla de bloqueo al abrir la app en modo admin.
+- PIN de 4–8 dígitos guardado **cifrado (SHA-256 + salt)** en este teléfono; **no se sincroniza ni viaja en texto plano**.
+- Bloqueo automático de 30 s tras 5 intentos fallidos.
+- Botón “Entrar como empleado (solo captura)” para el personal.
+- “Bloquear ahora” para cerrar la sesión de admin manualmente.
+- Se elimina automáticamente el PIN en texto plano que guardaba la app anterior.
+
+### 2. 📄 Cierre del día
+- Resumen ejecutivo listo para **WhatsApp**, **copiar**, **PDF** o **Excel (CSV)**.
+- Incluye: conteo del día, venta calculada (uds y L), merma (uds y L), alertas, valor del inventario, mermas por motivo y pedido sugerido agrupado.
+- El PDF se abre en una pestaña limpia y respeta “Guardar como PDF” del teléfono.
+
+### 3. 💰 Costos en Lempiras
+- Costo unitario y precio de venta por producto; proveedor por producto.
+- Calcula **valor del inventario**, **costo de la merma** y **costo de la venta**.
+- Llenado rápido: plantilla CSV → importar; o aplicar costo por categoría de una vez.
+
+### 4. 🛒 Compras por proveedor
+- Pedido sugerido automático (cantidad = mínimo − existencia).
+- Agrupado por proveedor, con costo estimado por grupo y total.
+- Enviar por WhatsApp, copiar o exportar CSV.
+
+### 5. 🔥 Mermas con motivo
+- Motivo por merma y por día: Derrame · Vencido · Producto dañado · Error de preparación · Faltante/Robo · Muestra o regalo · Otro.
+- Conteo por motivo para atacar la causa real.
+
+### 6. 🗂️ Respaldos y restauración
+- Respaldo **completo .json** (productos, semanas, costos, mermas, PIN cifrado).
+- Exportar **todo a Excel (CSV)**.
+- Restaurar un respaldo en un teléfono nuevo.
+- Recordatorio automático si pasan 7 días sin respaldar.
+
+### 7. 🕶️ Conteo a ciegas (opcional)
+Oculta la referencia “Ant: N” y el botón “Copiar anterior a vacíos” para que el empleado cuente lo que ve en el estante.
+
+### 8. 🔔 Notificaciones locales
+- Recordatorio diario a la hora elegida si quedan productos sin contar o hay alertas.
+- Probar aviso desde Ajustes.
+- (En iPhone: requiere iOS 16.4+ e instalar la app en pantalla de inicio.)
+
+### 9. ⚙️ Aviso de versión nueva
+Si se publica una actualización, aparece “Se instaló una versión nueva — Actualizar ya” y el service worker limpia cachés viejas. Los teléfonos **ya no se quedan con versiones viejas**.
+
+### 10. 📱 Detalles de uso
+- Barra de pestañas con indicador deslizable (ya no se corta “Alertas y C…”).
+- Botones del encabezado con área táctil más cómoda.
+- ZIP listo para GitHub y service worker con versión nueva.
+
+---
+
+## 🚀 Subir a GitHub Pages
+
+1. Sube **todos** los archivos de esta carpeta a la raíz del repositorio (rama `main`):
+   - `index.html`, `app.js`, `app.css`
+   - `mejoras.js`, `mejoras.css`  ← **nuevos**
+   - `sw.js` (v2.5), `manifest.webmanifest`
+   - `logo-round.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`
+   - `firebase.json` (opcional, solo con Firebase Hosting)
+2. Settings → Pages → Branch: `main` / `/(root)` → **Save**.
+3. Abre la URL. En iPhone: Compartir → **Agregar a pantalla de inicio**.
+
+También puedes subir el ZIP ya armado: **`Inventario_Cafe_Rancho_Sofia.zip`**.
+
+> Si ya tenías la app instalada en un teléfono: al abrir la nueva versión aparecerá el aviso de actualización; toca **“Actualizar ya”** una vez.
+
+---
+
+## ⚠️ Notas importantes
+
+- **Datos y PIN**: el PIN cifrado y los costos/mermas viven en cada teléfono (no en la nube). Al cambiar de teléfono usa **Respaldos → Restaurar**.
+- **Sincronización en vivo**: sigue siendo la que ya trae la app (botón **En Vivo** → URL de Firebase). Si no la configuras, la app funciona solo en ese teléfono.
+- **Seguridad total**: para que nadie pueda escribir en la nube, cuando configures Firebase pon reglas de escritura autenticada. (Pendiente como tarea de backend.)
+
+## Estructura
+
+```
+inventario-cafe/
+├── index.html            # arranque + capa de mejoras
+├── app.js                # aplicación React (original)
+├── app.css               # estilos (original)
+├── mejoras.js            # motor de mejoras (nuevo)
+├── mejoras.css           # estilos de las mejoras (nuevo)
+├── sw.js                 # service worker v2.5 (aviso de actualización)
+├── manifest.webmanifest
+├── logo-round.png  icon-192.png  icon-512.png  apple-touch-icon.png
+├── firebase.json
+├── build-zip.sh          # rearma el ZIP para GitHub
+├── LEEME.md
+└── MEJORAS_RECOMENDADAS.md
+```

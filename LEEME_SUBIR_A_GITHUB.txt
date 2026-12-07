@@ -1,0 +1,27 @@
+RESTAURANTE RANCHO SOFÍA — INVENTARIO CAFÉ v2.5 (con mejoras)
+==================================================
+Esta es la versión del CAFÉ (independiente de Cocina), lista para GitHub Pages.
+
+ARCHIVOS (todos van en la RAÍZ del repositorio):
+  index.html
+  app.js
+  app.css
+  mejoras.js    (NUEVO)
+  mejoras.css   (NUEVO)
+  sw.js
+  manifest.webmanifest
+  logo-round.png
+  icon-192.png
+  icon-512.png
+  apple-touch-icon.png
+  firebase.json   (opcional, solo si usas Firebase Hosting)
+
+PASOS PARA SUBIR A GITHUB PAGES:
+1. Sube todos los archivos de arriba a la raíz del repositorio (rama main).
+2. Settings → Pages → Branch: "main" / "/ (root)" → Save.
+3. Abre la URL de tu página. En iPhone: Compartir → "Agregar a pantalla de inicio".
+
+NOTAS:
+- Funciona como app instalable (PWA) y también sin conexión.
+- La sincronización en vivo se configura dentro de la app (botón "En Vivo" → pegar URL de Firebase).
+- El archivo Cocina (El Torazo) NO va en este repositorio: es aparte.
