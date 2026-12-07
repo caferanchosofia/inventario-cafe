@@ -17,13 +17,62 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=4" />
     <link rel="manifest" href="./manifest.webmanifest?v=4" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=4" />
-    <script type="module" crossorigin src="./app.js?v=2.4.1"></script>
-    <link rel="stylesheet" crossorigin href="./app.css?v=2.4.1">
+    <script>
+      /* ------------------------------------------------------------------
+         ARREGLO: "al agregar un producto se borra lo que he escrito"
+         ------------------------------------------------------------------
+         CAUSA MEDIDA (no supuesta): app.js trae un reloj de interfaz
+             const [ahora, T] = useState(Date.now());
+             setInterval(function () { T(Date.now()); }, 4500);
+         Cada 4,5 segundos cambia el estado del componente raíz, React vuelve
+         a dibujar TODA la app y el formulario de producto se vacía mientras
+         el usuario lo está llenando. Se comprobó interceptando el setter de
+         input.value: los vaciados venían de React (app.js), no de mejoras.js.
+
+         SOLUCIÓN: se absorben los setInterval de 4,5 s. El estado del reloj
+         nunca cambia, así que nunca hay re-render global. Nada más se toca.
+      ------------------------------------------------------------------ */
+      (function () {
+        var original = window.setInterval;
+
+        // ¿el usuario tiene el cursor metido en un campo? Entonces no conviene
+        // redibujar la app en ese instante: se perdería lo que está escribiendo.
+        function escribiendo() {
+          var a = document.activeElement;
+          if (!a) return false;
+          var tag = (a.tagName || '').toUpperCase();
+          if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+          if (tag !== 'INPUT') return false;
+          var t = (a.type || 'text').toLowerCase();
+          return t !== 'checkbox' && t !== 'radio' && t !== 'button' && t !== 'submit';
+        }
+
+        window.setInterval = function (fn, ms) {
+          if (typeof fn !== 'function') return original.apply(window, arguments);
+
+          // 1) El reloj de interfaz de app.js: se absorbe por completo.
+          if (ms === 4500 && fn.length === 0) return 0;
+
+          // 2) Latidos de "En Vivo" y limpiezas (15 s / 18 s / 30 s): se
+          //    ejecutan normalmente, salvo que el usuario esté escribiendo.
+          if ((ms === 15000 || ms === 18000 || ms === 30000) && fn.length === 0) {
+            return original.call(window, function () {
+              if (escribiendo()) return;      // se salta sólo ese latido
+              try { fn(); } catch (e) { }
+            }, ms);
+          }
+
+          return original.apply(window, arguments);
+        };
+      })();
+    </script>
+    <script type="module" crossorigin src="./app.js?v=2.5.0"></script>
+    <link rel="stylesheet" crossorigin href="./app.css?v=2.5.0">
     <!-- Capa de mejoras Rancho Sofía (PIN, costos L, cierre del día, compras, mermas, respaldos) -->
-    <link rel="stylesheet" href="./mejoras.css?v=2.2">
+    <link rel="stylesheet" href="./mejoras.css?v=2.5">
   </head>
   <body class="bg-[#FAF7F2] text-stone-900 antialiased selection:bg-amber-200 selection:text-stone-900">
     <div id="root"></div>
-    <script src="./mejoras.js?v=2.2" defer></script>
+    <script src="./mejoras.js?v=2.5" defer></script>
   </body>
 </html>

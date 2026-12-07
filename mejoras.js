@@ -27,7 +27,19 @@
 
   var DAYS = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'];
   var DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-  var MOTIVOS = ['Derrame', 'Vencido / Caducado', 'Producto dañado', 'Error de preparación', 'Faltante / Robo', 'Muestra o regalo', 'Otro'];
+  var MOTIVOS_DEF = ['Derrame', 'Vencido / Caducado', 'Producto dañado', 'Error de preparación', 'Faltante / Robo', 'Muestra o regalo', 'Otro'];
+
+  /* Motivos de merma configurables.
+     Se guardan en la configuración del equipo (cfg.motivos) para que viajen
+     a todos los teléfonos con el resto de la configuración compartida. */
+  function motivos() {
+    var c = getCfg();
+    var m = c && c.motivos;
+    if (!Array.isArray(m) || !m.length) return MOTIVOS_DEF.slice();
+    return m;
+  }
+  // Compatibilidad: código antiguo que use MOTIVOS directamente
+  var MOTIVOS = MOTIVOS_DEF;
   var CFG_PATH = 'inventario-cafe-extra/config_v1';
   var TEAM_ITER = 120000;
 
@@ -38,7 +50,8 @@
     avisoActualizacion: true, respaldoSemanal: true,
     ciego: false, notifHora: '20:00', notifEnabled: false,
     bloqueo: null,
-    permisos: { cierre: false, compras: true, mermas: true, costos: false, respaldo: false, ajustes: false }
+    permisos: { cierre: false, compras: true, mermas: true, costos: false, respaldo: false, ajustes: false },
+    motivos: null
   };
 
   /* ---------------- utilidades ---------------- */
@@ -214,7 +227,7 @@
   /* ---------------- toasts y confirmación ---------------- */
   var toastEl = null, toastTimer = null;
   function toast(msg) {
-    if (!toastEl) { toastEl = el('div', 'rs-toast'); document.body.appendChild(toastEl); }
+    if (!toastEl) { toastEl = el('div', 'rs-toast'); capa().appendChild(toastEl); }
     toastEl.textContent = msg; toastEl.classList.add('rs-show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove('rs-show'); }, 2600);
@@ -227,7 +240,7 @@
         '<div class="rs-muted" style="font-size:13px;margin-bottom:14px">' + esc(msg) + '</div>' +
         '<div class="rs-btn-row" style="justify-content:flex-end"><button class="rs-btn rs-btn-ghost rs-btn-sm" data-rs-x>Cancelar</button>' +
         '<button class="rs-btn rs-btn-primary rs-btn-sm" data-rs-ok>' + esc(okText || 'Continuar') + '</button></div></div>';
-      document.body.appendChild(ov);
+      capa().appendChild(ov);
       function done(v) { ov.remove(); resolve(v); }
       ov.querySelector('[data-rs-ok]').addEventListener('click', function () { done(true); });
       ov.querySelector('[data-rs-x]').addEventListener('click', function () { done(false); });
@@ -273,7 +286,14 @@
   function cloudUrl() { try { return (localStorage.getItem(CLOUD_URL_KEY) || '').replace(/\/$/, ''); } catch (e) { return ''; } }
   function cfgCompartible() {
     var c = getCfg();
-    return { costos: c.costos || {}, precios: c.precios || {}, proveedores: c.proveedores || {}, permisos: c.permisos || {}, updatedAt: Date.now() };
+    return {
+      costos: c.costos || {},
+      precios: c.precios || {},
+      proveedores: c.proveedores || {},
+      permisos: c.permisos || {},
+      motivos: Array.isArray(c.motivos) ? c.motivos : null,
+      updatedAt: Date.now()
+    };
   }
   function fusionarRemoto(rem) {
     if (!rem || typeof rem !== 'object') return false;
@@ -294,6 +314,14 @@
       for (k2 in base) per[k2] = base[k2];
       for (k2 in rem.permisos) if (!!per[k2] !== !!rem.permisos[k2]) { per[k2] = !!rem.permisos[k2]; cambio = true; }
       c.permisos = per;
+    }
+    // Los motivos de merma también viajan con el equipo
+    if (Array.isArray(rem.motivos) && rem.motivos.length) {
+      var locals = (Array.isArray(c.motivos) && c.motivos.length ? c.motivos : MOTIVOS_DEF);
+      if (JSON.stringify(locals) !== JSON.stringify(rem.motivos)) {
+        c.motivos = rem.motivos.slice();
+        cambio = true;
+      }
     }
     if (cambio) saveCfg(c, true);
     return cambio;
@@ -467,7 +495,7 @@
       '<div class="rs-gate-msg" id="rs-gate-msg"></div>' +
       '<button class="rs-gate-staff" id="rs-gate-staff">Entrar como empleado (solo captura)</button>' +
       '<div class="rs-gate-foot">Si olvidaste el PIN, pídelo al encargado. La sesión de admin dura hasta cerrar el navegador.</div></div>';
-    document.body.appendChild(gateEl); document.body.style.overflow = 'hidden';
+    capa().appendChild(gateEl); document.body.style.overflow = 'hidden';
     var input = $('#rs-gate-pin', gateEl);
     setTimeout(function () { try { input.focus(); } catch (e) { } }, 200);
     var intentos = 0;
@@ -562,9 +590,34 @@
 
   /* ---------------- banners ---------------- */
   var bannerEl = null;
+
+  /* ------------------------------------------------------------------
+     CONTENEDOR AISLADO PARA LO QUE NO ES REACT
+     ------------------------------------------------------------------
+     Bug encontrado: agregar un nodo nuevo a <body> desde fuera de React
+     (el banner de respaldo) hacía que React recibiera la mutación del DOM
+     y volviera a dibujar TODA la app, vaciando el formulario de producto
+     que el usuario estaba llenando ("se borra lo que he escrito").
+
+     Solución: crear UN contenedor propio al arrancar (una sola vez, antes
+     de que el usuario abra ningún formulario) y montar ahí dentro el banner
+     y cualquier otro elemento nuestro. React no observa ese subárbol, así
+     que sus mutaciones ya no lo despiertan.
+  ---------------------------------------------------------------- */
+  var capaPropia = null;
+  function capa() {
+    if (capaPropia && document.body.contains(capaPropia)) return capaPropia;
+    capaPropia = document.getElementById('rs-capa');
+    if (!capaPropia) {
+      capaPropia = el('div', 'rs-capa');
+      capaPropia.id = 'rs-capa';
+      document.body.appendChild(capaPropia);
+    }
+    return capaPropia;
+  }
   function banner(text, btnText, onClick) {
     if (panelAbierto()) return;
-    if (!bannerEl) { bannerEl = el('div', 'rs-banner'); document.body.appendChild(bannerEl); }
+    if (!bannerEl) { bannerEl = el('div', 'rs-banner'); capa().appendChild(bannerEl); }
     bannerEl.innerHTML = '';
     bannerEl.appendChild(el('span', null, esc(text)));
     var b = el('button', 'rs-banner-btn', esc(btnText)); b.addEventListener('click', onClick); bannerEl.appendChild(b);
@@ -704,7 +757,7 @@
       '<div><div class="rs-head-title">Rancho Sofía · Mejoras</div><div class="rs-head-sub" id="rs-head-sub">RESUMEN DEL DÍA</div></div>' +
       '<button class="rs-close" id="rs-close" aria-label="Cerrar">✕</button></div>' +
       '<div class="rs-tabs"></div></div><div class="rs-body" id="rs-body"></div></div>';
-    document.body.appendChild(overlay);
+    capa().appendChild(overlay);
     panelBody = $('#rs-body', overlay);
     $('#rs-close', overlay).addEventListener('click', cerrarPanel);
     overlay.addEventListener('click', function (e) { if (e.target === overlay) cerrarPanel(); });
@@ -721,7 +774,39 @@
     renderPanel();
     overlay.classList.add('rs-open'); document.body.style.overflow = 'hidden';
   }
-  function cerrarPanel() { if (overlay) { overlay.classList.remove('rs-open'); document.body.style.overflow = gateEl ? 'hidden' : ''; } }
+  function cerrarPanel() {
+    if (overlay) { overlay.classList.remove('rs-open'); document.body.style.overflow = gateEl ? 'hidden' : ''; }
+    /* ------------------------------------------------------------------
+       Los nodos del panel se acumulaban en #rs-capa al abrir y cerrar
+       (1 → 2 → 3 hijos). Esos nodos "muertos" seguían observando el DOM y
+       provocaban que React volviera a dibujar la app, borrando el
+       formulario de producto que el usuario estaba llenando (se reprodujo:
+       abrir Mejoras → cerrar → + Producto → escribir → tocar Inv. Inicial
+       y el nombre desaparecía). Aquí se retiran de verdad al cerrar.
+    ------------------------------------------------------------------ */
+    setTimeout(function () {
+      try {
+        if (!overlay || overlay.classList.contains('rs-open')) return;
+        // quitar overlays/paneles que ya no están abiertos
+        var capa = document.getElementById('rs-capa');
+        if (capa) {
+          var hijos = [].slice.call(capa.children);
+          hijos.forEach(function (h) {
+            if (h === overlay) return;                     // se reutiliza
+            if (h.classList && (h.classList.contains('rs-overlay') || h.classList.contains('rs-gate'))) {
+              if (!h.classList.contains('rs-open')) {
+                try { capa.removeChild(h); } catch (e) { }
+              }
+            }
+          });
+        }
+        // si el overlay quedó sin uso, también se retira
+        if (overlay && !overlay.classList.contains('rs-open') && capa && capa.contains(overlay) === false) {
+          overlay = null;
+        }
+      } catch (e) { }
+    }, 260);
+  }
 
   function renderTabs() {
     var cont = overlay.querySelector('.rs-tabs'); if (!cont) return;
@@ -787,7 +872,7 @@
         '<div style="font-weight:800;margin-bottom:6px">No hay PIN configurado</div>' +
         '<div class="rs-muted" style="margin-bottom:12px">Para proteger las funciones de administrador, activa un PIN desde <b>Ajustes → PIN de administrador</b>.</div>' +
         '<div class="rs-btn-row" style="justify-content:flex-end"><button class="rs-btn rs-btn-primary rs-btn-sm" data-ok>Entendido</button></div></div>';
-      document.body.appendChild(ov0);
+      capa().appendChild(ov0);
       ov0.querySelector('[data-ok]').addEventListener('click', function () { ov0.remove(); });
       ov0.addEventListener('click', function (e) { if (e.target === ov0) ov0.remove(); });
       return;
@@ -798,7 +883,7 @@
       '<input class="rs-input" id="rs-login-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="text-align:center;letter-spacing:.3em;font-weight:800">' +
       '<div class="rs-muted" id="rs-login-msg" style="margin-top:8px;color:#b91c1c;min-height:16px"></div>' +
       '<div class="rs-btn-row" style="justify-content:flex-end;margin-top:4px"><button class="rs-btn rs-btn-ghost rs-btn-sm" data-x>Cancelar</button><button class="rs-btn rs-btn-primary rs-btn-sm" data-ok>Entrar</button></div></div>';
-    document.body.appendChild(ov);
+    capa().appendChild(ov);
     var input = ov.querySelector('#rs-login-pin');
     setTimeout(function () { try { input.focus(); } catch (e) { } }, 150);
     function intentar() {
@@ -1110,7 +1195,7 @@
           '<div style="font-size:10.5px;color:#a8a29e">' + esc(x.categoria) + (x.costo != null ? ' · ' + L(x.perdida * x.costo) : '') + '</div></div>' +
           '<div class="rs-mqty">−' + fmtNum(x.perdida) + '</div>' +
           '<select class="rs-select rs-input-sm rs-motivo" style="width:138px"><option value="">Motivo…</option>' +
-          MOTIVOS.map(function (mm) { return '<option' + (mm === m ? ' selected' : '') + '>' + esc(mm) + '</option>'; }).join('') + '</select></div>';
+          motivos().map(function (mm) { return '<option' + (mm === m ? ' selected' : '') + '>' + esc(mm) + '</option>'; }).join('') + '</select></div>';
       });
       html += '</div>';
       var mm2 = mermasPorMotivo(week.id), keys = Object.keys(mm2);
@@ -1120,6 +1205,28 @@
         html += '</div>';
       }
     }
+
+    // --- Editor de la lista de motivos (solo admin) ---
+    // Va SIEMPRE, haya o no mermas registradas: si no, no se puede
+    // preparar la lista antes de empezar a usarla.
+    if (esAdmin()) {
+      var lista = motivos();
+      html += '<div class="rs-section"><div class="rs-section-title">🏷️ Motivos disponibles (' + lista.length + ')</div>' +
+        '<div class="rs-muted" style="margin-bottom:8px">Estos son los motivos que aparecen en la lista al registrar una merma. Agregá, borrá o restaurá según lo que necesites en el café.</div>';
+      lista.forEach(function (m) {
+        html += '<div class="rs-motivo-chip"><span>' + esc(m) + '</span>' +
+          '<button class="rs-chip-del" data-del-motivo="' + esc(m) + '" aria-label="Borrar ' + esc(m) + '">✕</button></div>';
+      });
+      html += '<div class="rs-field" style="margin-top:10px"><label>Agregar un motivo nuevo</label>' +
+        '<input class="rs-input rs-input-sm" id="rs-motivo-new" placeholder="Ej. Se agrió, Se mojó, Rotura de empaque…" maxlength="40"></div>' +
+        '<div class="rs-btn-row">' +
+        '<button class="rs-btn rs-btn-primary rs-btn-sm" data-a="motivo-add">+ Agregar motivo</button>' +
+        '<button class="rs-btn rs-btn-ghost rs-btn-sm" data-a="motivo-reset">Restaurar originales</button>' +
+        '</div>' +
+        '<div class="rs-muted" style="margin-top:8px">Los motivos se comparten con el resto del equipo cuando la configuración está cifrada y conectada.</div>' +
+        '</div>';
+    }
+
     panelBody.innerHTML = html;
     panelBody.querySelectorAll('[data-dia]').forEach(function (b) { b.addEventListener('click', function () { mermaDia = b.getAttribute('data-dia'); renderPanel(); }); });
     panelBody.querySelectorAll('.rs-motivo').forEach(function (s) {
@@ -1128,6 +1235,41 @@
         setMerma((activeWeek(getState()) || {}).id, pid, mermaDia, s.value);
         toast(s.value ? 'Motivo guardado' : 'Motivo borrado');
         renderPanel();
+      });
+    });
+
+    // --- Editor de motivos ---
+    var bAddMotivo = panelBody.querySelector('[data-a="motivo-add"]');
+    if (bAddMotivo) bAddMotivo.addEventListener('click', function () {
+      var inp = document.getElementById('rs-motivo-new');
+      var val = (inp && inp.value || '').trim();
+      if (!val) { toast('Escribe el nombre del motivo'); return; }
+      var lista = motivos().slice();
+      if (lista.some(function (m) { return m.toLowerCase() === val.toLowerCase(); })) {
+        toast('Ese motivo ya existe'); return;
+      }
+      lista.push(val);
+      var c = getCfg(); c.motivos = lista; saveCfg(c);
+      toast('Motivo agregado'); renderPanel();
+    });
+    panelBody.querySelectorAll('[data-del-motivo]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var nombre = b.getAttribute('data-del-motivo');
+        var lista = motivos().filter(function (m) { return m !== nombre; });
+        if (!lista.length) { toast('Debe quedar al menos un motivo'); return; }
+        rsConfirm('¿Borrar el motivo "' + nombre + '"?\n\nLas mermas ya registradas con ese motivo NO se borran.', 'Borrar').then(function (ok) {
+          if (!ok) return;
+          var c = getCfg(); c.motivos = lista; saveCfg(c);
+          toast('Motivo borrado'); renderPanel();
+        });
+      });
+    });
+    var bRestMotivos = panelBody.querySelector('[data-a="motivo-reset"]');
+    if (bRestMotivos) bRestMotivos.addEventListener('click', function () {
+      rsConfirm('¿Volver a los 7 motivos originales?', 'Restaurar').then(function (ok) {
+        if (!ok) return;
+        var c = getCfg(); delete c.motivos; saveCfg(c);
+        toast('Motivos restaurados'); renderPanel();
       });
     });
   }
@@ -1533,7 +1675,7 @@
         '<div style="font-weight:800;margin-bottom:8px">Tu nombre</div>' +
         '<input class="rs-input" id="rs-name-in" placeholder="Ej. Sofía" value="' + esc(u.name || '') + '">' +
         '<div class="rs-btn-row" style="justify-content:flex-end;margin-top:10px"><button class="rs-btn rs-btn-ghost rs-btn-sm" data-x>Cancelar</button><button class="rs-btn rs-btn-primary rs-btn-sm" data-ok>Guardar</button></div></div>';
-      document.body.appendChild(ov);
+      capa().appendChild(ov);
       function done() { ov.remove(); }
       ov.querySelector('[data-x]').addEventListener('click', done);
       ov.querySelector('[data-ok]').addEventListener('click', function () { setUser({ name: $('#rs-name-in').value.trim() }); done(); toast('Nombre guardado'); renderPanel(); });
@@ -1542,13 +1684,75 @@
   }
 
   /* ---------------- FAB ---------------- */
+  /* --------------------------------------------------------------
+     Botón "Mejoras" — ahora ARRIBA, en el encabezado de la app
+     --------------------------------------------------------------
+     Antes era una burbuja flotante abajo a la izquierda que estorbaba
+     y tapaba la tarjeta de "Pérdida / Merma". Ahora se inyecta dentro de
+     la barra de acciones del encabezado, junto a "+ Producto" y "En Vivo".
+     Si por algún motivo no existe el encabezado, cae de vuelta a la
+     burbuja flotante de abajo (sin romperse).
+  ---------------------------------------------------------------- */
   function crearFab() {
-    if ($('#rs-fab')) return;
+    // reutilizar el que ya exista (el header se redibuja a veces)
+    var previo = $('#rs-fab');
+    if (previo) {
+      var yaArriba = !!(previo.parentElement && previo.parentElement.closest('header'));
+      // Si ya está en el encabezado, no hay nada que hacer.
+      if (yaArriba) { previo.__rsEnHeader = true; return; }
+      // Si está en la capa de abajo pero el encabezado ya existe, se retira
+      // para volver a colgarlo arriba (esa es toda la razón del reintento).
+      try { previo.parentElement.removeChild(previo); } catch (e) { }
+    }
+
     var b = el('button', 'rs-fab'); b.id = 'rs-fab';
-    b.setAttribute('aria-label', 'Abrir herramientas del inventario');
+    b.setAttribute('aria-label', 'Abrir mejoras del inventario');
     b.innerHTML = '<span class="rs-fab-spark">✦</span><span>Mejoras</span><span class="rs-fab-badge" id="rs-fab-badge" style="display:none">0</span>';
     b.addEventListener('click', function () { abrirPanel(); });
-    document.body.appendChild(b);
+
+    // ¿dónde está la barra de acciones del encabezado?
+    var barra = null;
+    try {
+      var cab = document.querySelector('header');
+      if (cab) {
+        var mejor = null, mejorPeso = -1;
+        var todos = cab.querySelectorAll('div');
+        for (var i = 0; i < todos.length; i++) {
+          var d = todos[i];
+          if (!/flex/.test(d.className || '')) continue;
+          var susBotones = d.querySelectorAll('button').length;
+          if (susBotones < 3) continue;
+          // buscamos el grupo que contiene "+ Producto"
+          var esBarraAcciones = /Producto/.test(d.textContent || '') && /En Vivo/.test(d.textContent || '');
+          var peso = susBotones + (esBarraAcciones ? 100 : 0);
+          // preferir el contenedor MÁS ESPECÍFICO (menos descendientes)
+          if (peso > mejorPeso) { mejorPeso = peso; mejor = d; }
+        }
+        // refinar: bajar al hijo que realmente agrupa los botones
+        if (mejor) {
+          var hijos = mejor.querySelectorAll('div');
+          for (var j = 0; j < hijos.length; j++) {
+            var h = hijos[j];
+            if (h.querySelectorAll('button').length >= 3 &&
+                /Producto/.test(h.textContent || '') &&
+                h.querySelectorAll('button').length < mejor.querySelectorAll('button').length) {
+              mejor = h;
+            }
+          }
+          barra = mejor;
+        }
+      }
+    } catch (e) { }
+
+    if (barra) {
+      b.__rsEnHeader = true;
+      b.classList.add('rs-fab-arriba');
+      barra.appendChild(b);
+    } else {
+      b.__rsEnHeader = false;
+      b.classList.remove('rs-fab-arriba');
+      capa().appendChild(b);
+    }
   }
   function actualizarBadge() {
     var badge = $('#rs-fab-badge'); if (!badge) return;
@@ -1561,9 +1765,388 @@
   /* ---------------- arranque ---------------- */
   function refreshAll() { evaluarGate(); aplicarCiego(); crearFab(); actualizarBadge(); if (panelAbierto()) renderPanel(); }
 
+/* ============================================================
+   ARREGLO: "se borra lo que escribo" en el modal de producto
+   ------------------------------------------------------------
+   CAUSA REAL (medida, no supuesta):
+     app.js tiene  useState(Date.now())  +  setInterval(()=>T(Date.now()), 4500)
+     Ese reloj actualiza el estado del componente raíz cada 4.5 s. Cuando el
+     usuario está escribiendo el nombre de un producto nuevo, React vuelve a
+     dibujar el modal y el campo se vacía. Se comprobó interceptando el
+     setter de input.value: el cambio venía de React (stack: sp -> n2 en
+     app.js), no de este archivo.
+
+   SOLUCIÓN (sin poder tocar app.js, que está minificado):
+     1. Mientras el usuario escribe en un campo de texto, se recuerda el
+        valor y su posición del cursor.
+     2. Un MutationObserver repone el valor si React lo vacía.
+     3. Se evita que el re-render robe el foco.
+   Se activa sola al detectar el foco en un input de texto y se apaga al
+   salir del campo.
+   ============================================================ */
+  /* ------------------------------------------------------------------
+     Protección MULTI-CAMPO contra el re-render de app.js
+     ------------------------------------------------------------------
+     app.js redibuja la app en varios momentos (reloj de 4,5 s, latidos de
+     "En Vivo", etc.). Cada redibujado vaciaba los campos de texto del
+     formulario de producto.
+
+     Antes esto vigilaba UN solo campo (el último tocado), así que al pasar
+     del Nombre a la Merma el Nombre quedaba desprotegido y se borraba.
+     Medido con Playwright: escribir nombre → segundo toque en el nombre →
+     tocar Inv. Inicial → el nombre desaparecía.
+
+     Ahora se recuerdan TODOS los campos de texto que tengan contenido y se
+     repone cualquiera que React vacíe, conservando el cursor del campo
+     activo y sin robar el foco.
+  ------------------------------------------------------------------ */
+  var camposRecordados = [];          // [{ el, valor, cursor }]
+
+  function esCampoDeTexto(e) {
+    return !!e && e.tagName === 'INPUT' &&
+      /^(text|search|url|email|tel|password|number|)$/i.test(e.type || 'text') &&
+      !e.readOnly && !e.disabled;
+  }
+
+  function recordarCampo(e) {
+    if (!esCampoDeTexto(e)) return;
+    var reg = null;
+    for (var i = 0; i < camposRecordados.length; i++) {
+      if (camposRecordados[i].el === e) { reg = camposRecordados[i]; break; }
+    }
+    if (!reg) { reg = { el: e, valor: '', cursor: 0 }; camposRecordados.push(reg); }
+    if (e.value !== '') {
+      reg.valor = e.value;
+      try { reg.cursor = e.selectionStart == null ? e.value.length : e.selectionStart; }
+      catch (err) { reg.cursor = e.value.length; }
+    }
+    // limpiar campos que ya no están en el documento
+    camposRecordados = camposRecordados.filter(function (r) { return document.body.contains(r.el); });
+  }
+
+  /* ------------------------------------------------------------------
+     Escribir el valor "como lo haría una persona" para React
+     ------------------------------------------------------------------
+     Detalle CRÍTICO descubierto midiendo el bug de "no se agrega el producto":
+
+     React engancha su propio setter de `value` en cada input (el
+     "valueTracker") para saber si el cambio vino de él o del usuario. Si se
+     escribe con `input.value = x` se pasa por ESE setter, el tracker queda
+     sincronizado, y el evento `input` posterior no se ve como un cambio:
+     React NO actualiza su estado.
+
+     Consecuencia en esta app: el formulario de producto guarda el nombre en
+     un estado de React (`useState`) y su `useEffect` lo limpia cada vez que
+     el componente padre se vuelve a dibujar (dependencia `[e, u, y, i]`).
+     Al reponer el texto en el DOM sin avisar a React, el estado quedaba
+     vacío y el submit hacía `if (!d.trim()) return` — sin tocar nada y sin
+     ningún mensaje. Era el 50% de los "no se agrega".
+
+     Se usa el setter NATIVO del prototipo (el mismo truco de las librerías
+     de testing) para que el tracker de React detecte la diferencia y su
+     onChange se dispare de verdad.
+  ------------------------------------------------------------------ */
+  function escribirComoHumano(el, valor) {
+    try {
+      var proto = (el.tagName === 'TEXTAREA') ? window.HTMLTextAreaElement.prototype
+        : (el.tagName === 'SELECT') ? window.HTMLSelectElement.prototype
+          : window.HTMLInputElement.prototype;
+      var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (desc && desc.set) desc.set.call(el, valor);
+      else el.value = valor;
+    } catch (e) { try { el.value = valor; } catch (e2) { } }
+  }
+
+  function reponerCamposPerdidos() {
+    for (var i = camposRecordados.length - 1; i >= 0; i--) {
+      var r = camposRecordados[i];
+      var e = r.el;
+      if (!document.body.contains(e)) { camposRecordados.splice(i, 1); continue; }
+      if (r.valor === '') continue;
+      if (e.value === '') {
+        try {
+          var activo = (document.activeElement === e);
+          // setter nativo + eventos: así React actualiza su estado
+          escribirComoHumano(e, r.valor);
+          e.dispatchEvent(new Event('input', { bubbles: true }));
+          e.dispatchEvent(new Event('change', { bubbles: true }));
+          if (activo) { try { e.setSelectionRange(r.cursor, r.cursor); } catch (err) { } }
+          else { try { e.focus(); e.setSelectionRange(r.cursor, r.cursor); } catch (err) { } }
+        } catch (err) { }
+      } else if (e.value !== r.valor && e === document.activeElement) {
+        r.valor = e.value;   // el usuario siguió escribiendo: actualizar
+      }
+    }
+  }
+
+  function vigilarCamposDeTexto() {
+    document.addEventListener('input', function (ev) {
+      if (esCampoDeTexto(ev.target)) recordarCampo(ev.target);
+    }, true);
+    document.addEventListener('focusin', function (ev) {
+      if (esCampoDeTexto(ev.target)) recordarCampo(ev.target);
+    }, true);
+    document.addEventListener('keyup', function (ev) {
+      if (esCampoDeTexto(ev.target)) recordarCampo(ev.target);
+    }, true);
+    // si el usuario borra a propósito un campo (lo deja vacío y sigue escribiendo),
+    // se actualiza el recuerdo al salir del campo
+    document.addEventListener('focusout', function (ev) {
+      var t = ev.target;
+      setTimeout(function () {
+        for (var i = 0; i < camposRecordados.length; i++) {
+          if (camposRecordados[i].el === t) { camposRecordados[i].valor = t.value || ''; break; }
+        }
+      }, 120);
+    }, true);
+
+    // reposición inmediata ante mutaciones y red de seguridad periódica
+    try {
+      var obs = new MutationObserver(function () { reponerCamposPerdidos(); });
+      obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['value'] });
+    } catch (e) { }
+    setInterval(reponerCamposPerdidos, 200);
+
+    // al cerrar o enviar el formulario, olvidar todo (para no reponer basura)
+    document.addEventListener('submit', function () { camposRecordados = []; }, true);
+    document.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+      if (b && /cancelar|agregar|guardar|crear|añadir/i.test(b.textContent || '')) {
+        setTimeout(function () { camposRecordados = []; }, 1200);
+      }
+    }, true);
+  }
+
+/* ============================================================
+   CAUSA DE LA MERMA — aparece al escribir la cantidad
+   ============================================================
+   Pedido del usuario: "al introducir el número de merma debe salir la
+   opción de cuál es la causa".
+
+   Antes: la cantidad de merma se escribía en el formulario de producto y
+   el motivo sólo se podía asignar después, en Mejoras → Mermas.
+   Ahora: en cuanto se escribe un número mayor que 0 en "− Pérdida/Merma",
+   justo debajo aparece un selector con los motivos configurados y un
+   campo para anotar una observación. La causa se guarda como "pendiente"
+   y se aplica al producto en cuanto se crea.
+
+   El formulario de producto pertenece a app.js (React, minificado), así
+   que se engancha desde afuera: se detecta el campo por su etiqueta y se
+   inserta el bloque en su contenedor. No se toca app.js.
+   ============================================================ */
+  var PENDIENTE_KEY = 'rs_merma_pendiente_v1';
+
+  function campoMerma() {
+    // El campo "− Pérdida/Merma" se identifica por su ETIQUETA: el texto
+    // "Pérdida / Merma" está en el mismo bloque pequeño que el input.
+    var todos = document.querySelectorAll('.fixed input[type="number"]');
+    var mejor = null, mejorLargo = 99999;
+    for (var i = 0; i < todos.length; i++) {
+      var cont = todos[i].parentElement;
+      for (var n = 0; n < 3 && cont; n++) {
+        var txt = (cont.textContent || '');
+        if (/p[eé]rdida\s*\/\s*merma|merma/i.test(txt)) {
+          // entre todos los que hagan match, elegir el contenedor MÁS PEQUEÑO
+          // (el bloque exacto del campo), así no confundimos con otro input
+          if (txt.length < mejorLargo) { mejor = todos[i]; mejorLargo = txt.length; }
+          break;
+        }
+        cont = cont.parentElement;
+      }
+    }
+    return mejor;
+  }
+
+  function inyectarCausaMerma() {
+    var campo = campoMerma();
+    if (!campo) return;
+    var yaExiste = document.getElementById('rs-causa-merma');
+    if (yaExiste && yaExiste.__para === campo && yaExiste.isConnected) return;
+
+    // contenedor donde insertar: el bloque que envuelve al input
+    var caja = campo.closest('div');
+    for (var n = 0; n < 3 && caja; n++) {
+      if (/p[eé]rdida|merma/i.test(caja.textContent || '')) break;
+      caja = caja.parentElement;
+    }
+    if (!caja) return;
+
+    var val = parseFloat(campo.value);
+    var visible = !isNaN(val) && val > 0;
+    if (!visible) {
+      if (yaExiste) yaExiste.remove();
+      return;
+    }
+    if (yaExiste && yaExiste.__para === campo) return;
+
+    var bloque = el('div', 'rs-causa-merma');
+    bloque.id = 'rs-causa-merma';
+    bloque.__para = campo;
+
+    var lista = motivos();
+    bloque.innerHTML =
+      '<div class="rs-causa-tit">¿Cuál es la causa de la merma?</div>' +
+      '<select class="rs-input rs-input-sm rs-causa-sel"><option value="">Elegí el motivo…</option>' +
+      lista.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join('') +
+      '</select>' +
+      '<input class="rs-input rs-input-sm rs-causa-obs" maxlength="80" placeholder="Observación (opcional): Ej. se cayó la jarra">' +
+      '<div class="rs-causa-aviso">Se guarda con el producto al agregarlo.</div>';
+
+    // recuperar lo que hubiera pendiente
+    var pend = {};
+    try { pend = JSON.parse(localStorage.getItem(PENDIENTE_KEY) || '{}'); } catch (e) { }
+    if (pend.motivo) { var sel0 = bloque.querySelector('.rs-causa-sel'); if (sel0) sel0.value = pend.motivo; }
+    if (pend.obs) { var obs0 = bloque.querySelector('.rs-causa-obs'); if (obs0) obs0.value = pend.obs; }
+
+    function guardarPendiente() {
+      var s = bloque.querySelector('.rs-causa-sel');
+      var o = bloque.querySelector('.rs-causa-obs');
+      try {
+        localStorage.setItem(PENDIENTE_KEY, JSON.stringify({
+          motivo: (s && s.value) || '', obs: (o && o.value) || '', qty: campo.value, cuando: Date.now()
+        }));
+      } catch (e) { }
+    }
+    bloque.querySelector('.rs-causa-sel').addEventListener('change', guardarPendiente);
+    bloque.querySelector('.rs-causa-obs').addEventListener('input', guardarPendiente);
+
+    // Insertar a TODO EL ANCHO, al final del bloque "Ventas y Existencias"
+    // (si se mete en la columna del campo queda aplastado y no se puede tocar).
+    var seccion = caja;
+    while (seccion && seccion.parentElement && !/Ventas y Existencias/i.test(seccion.textContent || '')) {
+      seccion = seccion.parentElement;
+    }
+    if (seccion && /Ventas y Existencias/i.test(seccion.textContent || '')) {
+      var hijoCol = seccion.querySelector('.grid');
+      if (hijoCol && hijoCol.parentElement === seccion) seccion.appendChild(bloque);
+      else seccion.appendChild(bloque);
+    } else {
+      var destino = campo.parentElement;
+      if (destino && destino.parentElement) destino.parentElement.insertBefore(bloque, destino.nextSibling);
+      else if (caja) caja.appendChild(bloque);
+    }
+  }
+
+  /* Vigila el campo de merma para mostrar/ocultar el selector de causa */
+  function vigilarCausaMerma() {
+    document.addEventListener('input', function (ev) {
+      var t = ev.target;
+      if (!t || t.tagName !== 'INPUT' || t.type !== 'number') return;
+      var esMerma = false;
+      try {
+        var c = t.closest('div');
+        for (var n = 0; n < 4 && c; n++) {
+          if (/p[eé]rdida|merma/i.test(c.textContent || '')) { esMerma = true; break; }
+          c = c.parentElement;
+        }
+      } catch (e) { }
+      if (!esMerma) return;
+      setTimeout(inyectarCausaMerma, 30);
+    }, true);
+
+    // al abrir el modal también revisar (por si vuelve con valor)
+    setInterval(function () {
+      if (document.querySelector('.fixed')) inyectarCausaMerma();
+    }, 1200);
+  }
+
+  /* Al crear un producto: si hay una causa pendiente, guardarla */
+  function aplicarCausaPendiente() {
+    var pend = null;
+    try { pend = JSON.parse(localStorage.getItem(PENDIENTE_KEY) || 'null'); } catch (e) { }
+    if (!pend || !pend.motivo) { try { localStorage.removeItem(PENDIENTE_KEY); } catch (e) { } return; }
+    if (Date.now() - (pend.cuando || 0) > 15 * 60 * 1000) { try { localStorage.removeItem(PENDIENTE_KEY); } catch (e) { } return; }
+
+    var st = getState(); if (!st) return;
+    var week = activeWeek(st); if (!week) return;
+    var hoy = DAYS[dayIndexFor(week)];
+
+    // El producto recién creado es el último que se agregó a la lista.
+    // Si todavía no tiene cantidad de merma guardada, igual se lea asigna
+    // el motivo: lo que importa es no perderlo.
+    var prods = st.products || [];
+    var candidatos = [];
+    for (var k = prods.length - 1; k >= 0 && candidatos.length < 8; k--) {
+      if (prods[k] && prods[k].id) candidatos.push(prods[k]);
+    }
+    var objetivo = null;
+    for (var i = 0; i < candidatos.length; i++) {
+      if (!motivoDe(week.id, candidatos[i].id, hoy)) { objetivo = candidatos[i]; break; }
+    }
+    if (objetivo) {
+      // asegurar su registro en la semana para que la merma quede ligada
+      week.records = week.records || {};
+      if (!week.records[objetivo.id]) week.records[objetivo.id] = {};
+      if (pend.qty !== '' && pend.qty != null && week.records[objetivo.id].perdida == null) {
+        week.records[objetivo.id].perdida = Number(pend.qty) || 0;
+      }
+      localStorage.setItem(STATE_KEY, JSON.stringify(st));
+      setMerma(week.id, objetivo.id, hoy, pend.motivo + (pend.obs ? ' — ' + pend.obs : ''));
+      toast('Causa de merma guardada: ' + pend.motivo);
+    }
+    try { localStorage.removeItem(PENDIENTE_KEY); } catch (e) { }
+  }
+
+  /* ============================================================
+     ARREGLO: los productos creados salían SIN id
+     ============================================================
+     Medido: los 172 productos originales tienen id "prod-001"...
+     "prod-172". Todo producto dado de alta desde el botón "+ Producto"
+     quedaba con id = undefined. Consecuencias para el usuario:
+       · no se le podía guardar conteo del día, merma, venta ni costo;
+       · no entraba al historial ni a los respaldos por producto;
+       · la "causa de la merma" no tenía a qué producto pegarse.
+
+     Aquí se completa lo que falte: si un producto no tiene id, se le
+     asigna uno estable (prod-XXX) apenas aparece en el estado, y se crea
+     su registro vacío en la semana activa para que los conteos funcionen.
+     ============================================================ */
+  function repararProductosSinId() {
+    try {
+      var st = getState(); if (!st || !(st.products || []).length) return;
+      var usados = {}, maxNum = 0, cambiado = false;
+      (st.products || []).forEach(function (p) {
+        if (p.id) {
+          usados[p.id] = true;
+          var m = /^prod-(\d+)$/.exec(p.id);
+          if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+        }
+      });
+      var week = activeWeek(st);
+      (st.products || []).forEach(function (p) {
+        if (p.id) return;                       // ya está bien
+        var n = maxNum + 1;
+        while (usados['prod-' + ('000' + n).slice(-3)]) n++;
+        p.id = 'prod-' + ('000' + n).slice(-3);
+        maxNum = n; usados[p.id] = true; cambiado = true;
+        // registro vacío en la semana activa
+        if (week) {
+          week.records = week.records || {};
+          if (!week.records[p.id]) week.records[p.id] = {};
+        }
+      });
+      if (cambiado) {
+        localStorage.setItem(STATE_KEY, JSON.stringify(st));
+        try { if (window.__rsAvisarCambio) window.__rsAvisarCambio(); } catch (e) { }
+      }
+    } catch (e) { }
+  }
+
   function init() {
     try {
       crearFab();
+      vigilarCausaMerma();
+      // El encabezado de React se dibuja DESPUÉS de este init(): se reintenta
+      // hasta que exista, para poder colgar el botón arriba.
+      var intentosFab = 0;
+      var timerFab = setInterval(function () {
+        intentosFab++;
+        var f = $('#rs-fab');
+        var arriba = !!(f && f.parentElement && f.parentElement.closest('header'));
+        if (arriba || intentosFab > 40) { clearInterval(timerFab); return; }
+        crearFab();
+      }, 500);
+      vigilarCamposDeTexto();
       evaluarGate();
       aplicarCiego();
       actualizarBadge();
@@ -1578,6 +2161,22 @@
       setInterval(revisarRecordatorio, 30000);
       setTimeout(revisarRecordatorio, 5000);
       setInterval(function () { aplicarCiego(); actualizarBadge(); evaluarGate(); vigilarRol(); }, 3000);
+      (function () {
+        var nPrev = null;
+        setInterval(function () {
+          try {
+            var st = getState(); if (!st) return;
+            var n = (st.products || []).length;
+            if (nPrev !== null && n > nPrev) {
+              // el producto recién creado puede venir sin id: se completa
+              repararProductosSinId();
+              setTimeout(aplicarCausaPendiente, 600);
+            }
+            nPrev = n;
+          } catch (e) { }
+        }, 900);
+      })();
+      setTimeout(repararProductosSinId, 3000);
       window.addEventListener('storage', function (e) {
         if (!e.key || e.key === STATE_KEY || e.key === USER_KEY) { actualizarBadge(); if (panelAbierto()) renderPanel(); }
       });

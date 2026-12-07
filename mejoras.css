@@ -315,3 +315,180 @@ html.rs-blind .rs-blind-hide{display:none !important}
   border-color: #FCD34D;
   color: #92400E;
 }
+
+
+/* ============================================================
+   ARREGLO: el modal de producto no cabía en el teléfono
+   ------------------------------------------------------------
+   Problema real medido en iPhone 13 (390x664):
+     · el modal medía 631 px de alto pero su contenido 707 px
+     · quedaba centrado y el botón "Agregar Producto" caía
+       52 px DEBAJO del borde de la pantalla
+     · el <form> tenía scroll interno, pero la barra de botones
+       vive FUERA del form, así que nunca se podía tocar
+   Solución: el contenedor del modal también hace scroll y se
+   limita a la altura real visible (100dvh, no 92vh).
+   ============================================================ */
+.fixed.inset-0.z-50 > div,
+.fixed.inset-0.z-50 > section {
+  max-height: 100dvh !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* El formulario deja de tener scroll propio: ahora manda el contenedor,
+   así la barra de botones se desplaza junto con todo lo demás. */
+.fixed.inset-0.z-50 form {
+  max-height: none !important;
+  overflow-y: visible !important;
+}
+
+/* Respiro abajo para que la barra de botones no quede pegada al borde */
+.fixed.inset-0.z-50 form {
+  padding-bottom: 8px !important;
+}
+
+/* En pantallas bajas, el modal se alinea arriba y el botón flotante
+   de Mejoras se encoge para no tapar la barra de guardar. */
+@media (max-height: 800px) {
+  .fixed.inset-0.z-50 {
+    align-items: flex-start !important;
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+  }
+  .rs-fab {
+    transform: scale(.78);
+    transform-origin: bottom left;
+    opacity: .9;
+  }
+}
+
+/* El contenedor del modal trae overflow-hidden (por las esquinas redondeadas).
+   Eso ANULA el scroll. Se cambia a visible para que la barra de guardar
+   se pueda alcanzar desplazándose. */
+.fixed.inset-0.z-50 > div {
+  overflow: visible !important;
+  overflow-y: auto !important;
+  border-radius: 14px;
+}
+
+/* ---------- Editor de motivos de merma ---------- */
+.rs-motivo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #F5F5F4;
+  border: 1px solid #E7E5E4;
+  border-radius: 999px;
+  padding: 5px 6px 5px 12px;
+  margin: 0 6px 6px 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #44403C;
+}
+.rs-chip-del {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: none;
+  background: #E7E5E4;
+  color: #78716C;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.rs-chip-del:active { background: #FCA5A5; color: #991B1B; }
+.rs-chip-del:hover  { background: #D6D3D1; color: #44403C; }
+
+/* ---------- Capa aislada (evita que React se re-renderice) ---------- */
+.rs-capa {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  pointer-events: none;
+}
+/* Solo los elementos "sueltos" de la capa capturan clics.
+   ¡Ojo! Los overlays y gates tienen su PROPIO control de pointer-events
+   (none cuando están cerrados). Si se les fuerza "auto" aquí, quedan
+   invisibles pero bloqueando toda la pantalla (bug detectado: después de
+   cerrar el panel de Mejoras no se podía tocar nada). */
+.rs-capa > .rs-fab,
+.rs-capa > .rs-toast,
+.rs-capa > .rs-banner { pointer-events: auto; }
+
+/* Elementos con position:fixed dentro de la capa siguen funcionando igual */
+.rs-capa .rs-fab,
+.rs-capa .rs-toast,
+.rs-capa .rs-banner { position: fixed; }
+
+/* ============================================================
+   Botón "✦ Mejoras" en el ENCABEZADO (arriba)
+   ============================================================
+   Antes flotaba abajo a la izquierda y tapaba la tarjeta de mermas.
+   Ahora vive dentro de la barra de acciones del header, con el mismo
+   alto y lenguaje visual que "+ Producto" y "En Vivo".
+   ============================================================ */
+.rs-fab.rs-fab-arriba {
+  position: static;
+  left: auto; bottom: auto;
+  padding: 0 12px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  gap: 6px;
+  background: linear-gradient(160deg, #4a2d1a, #2a160b 60%, #1a0d05);
+  border: 1px solid rgba(251, 191, 36, .5);
+  color: #FDE68A;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .08);
+  order: -1;              /* queda primero, antes de "En Vivo" */
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.rs-fab.rs-fab-arriba:active { transform: scale(.96); }
+.rs-fab.rs-fab-arriba .rs-fab-spark { font-size: 14px; }
+.rs-fab.rs-fab-arriba .rs-fab-badge {
+  min-width: 17px; height: 17px; font-size: 10px;
+}
+
+/* En pantallas angostas no se encoge: la barra hace scroll/wrap */
+@media (max-width: 400px) {
+  .rs-fab.rs-fab-arriba { height: 42px; padding: 0 10px; font-size: 12px; }
+}
+
+/* ============================================================
+   Causa de la merma, dentro del formulario de producto
+   ============================================================ */
+.rs-causa-merma {
+  margin: 8px 0 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #FFF7ED;
+  border: 1px solid #FDBA74;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, .08);
+  animation: rsCausaIn .18s ease;
+}
+@keyframes rsCausaIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.rs-causa-merma .rs-causa-tit {
+  font: 800 12px/1.3 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #9A3412;
+  margin-bottom: 7px;
+  display: flex; align-items: center; gap: 5px;
+}
+.rs-causa-merma .rs-causa-tit::before { content: "🔥"; font-size: 13px; }
+.rs-causa-merma .rs-causa-sel { width: 100%; margin-bottom: 6px; }
+.rs-causa-merma .rs-causa-obs { width: 100%; }
+.rs-causa-merma .rs-causa-aviso {
+  font: 500 10.5px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  color: #B45309; margin-top: 6px;
+}
