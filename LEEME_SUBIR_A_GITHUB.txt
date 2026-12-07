@@ -25,3 +25,8 @@ NOTAS:
 - Funciona como app instalable (PWA) y también sin conexión.
 - La sincronización en vivo se configura dentro de la app (botón "En Vivo" → pegar URL de Firebase).
 - El archivo Cocina (El Torazo) NO va en este repositorio: es aparte.
+
+VERCEL (GitHub → Vercel):
+- Sube también el archivo vercel.json (ya viene incluido).
+- En Vercel: Framework "Other", Build Command vacío, Output Directory "."
+- El proyecto queda publicado en la raíz del dominio, listo como PWA.

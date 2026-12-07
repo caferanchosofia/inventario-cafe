@@ -78,6 +78,27 @@ También puedes subir el ZIP ya armado: **`Inventario_Cafe_Rancho_Sofia.zip`**.
 
 ---
 
+---
+
+## ▲ Desplegar con GitHub → Vercel (tu flujo actual)
+
+La carpeta ya incluye **`vercel.json`** con lo necesario para que la PWA funcione en Vercel:
+
+- **Sin build**: Vercel publica la carpeta tal cual (`outputDirectory: "."`, `buildCommand: null`).
+- **`sw.js` sin caché**: header `Cache-Control: no-cache` + `Service-Worker-Allowed: /` → las actualizaciones de la app llegan siempre.
+- **`manifest.webmanifest`**: servido como `application/manifest+json`.
+- **`index.html`, `app.js`, `app.css`, `mejoras.js/css`**: `must-revalidate` → nunca te quedas con versiones viejas.
+- **Íconos/logos**: caché larga (7 días, immutable) → cargan rápido y no se re-descargan.
+- **Rutas**: cualquier ruta interna cae en `index.html` (necesario para los links `?role=admin` y `?room=...`).
+
+### Pasos
+1. Sube el contenido de esta carpeta a la **raíz** de tu repositorio de GitHub (rama `main`).
+2. En Vercel, el proyecto conectado a ese repo despliega solo al hacer push.
+3. Si Vercel pregunta por el framework: elige **“Other”** y deja *Build Command* vacío, *Output Directory* en `.` (o simplemente deja que lea `vercel.json`).
+4. Abre la URL de Vercel en el teléfono → Compartir → **Agregar a pantalla de inicio**.
+
+> En Vercel la app queda en la raíz del dominio (no en subcarpeta), y todas las rutas del proyecto son **relativas**, así que funciona igual si luego la mueves a GitHub Pages o Firebase Hosting.
+
 ## ⚠️ Notas importantes
 
 - **Datos y PIN**: el PIN cifrado y los costos/mermas viven en cada teléfono (no en la nube). Al cambiar de teléfono usa **Respaldos → Restaurar**.
